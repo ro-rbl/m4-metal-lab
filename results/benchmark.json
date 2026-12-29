@@ -1,0 +1,121 @@
+{
+  "step1_vector_add": {
+    "step": "01_vector_add",
+    "device": "Apple M4",
+    "n": 10000000,
+    "cpu_ms": 14.2488,
+    "cpu_gbps": 8.42,
+    "gpu_f32_ms": 1.8327,
+    "gpu_f32_gbps": 65.48,
+    "gpu_f4_ms": 1.7098,
+    "gpu_f4_gbps": 70.19,
+    "max_abs_err_f32": 0,
+    "max_abs_err_f4": 0
+  },
+  "step1_python": {
+    "step": "01_python",
+    "n": 10000000,
+    "python_ms": 722.28,
+    "python_gbps": 0.166
+  },
+  "step2_bandwidth": {
+    "step": "02_bandwidth",
+    "device": "Apple M4",
+    "theoretical_gbps": 120.0,
+    "points": [
+      {
+        "mb": 4,
+        "read_gbps": 41.22,
+        "read_ms": 0.1018,
+        "copy_gbps": 60.24,
+        "copy_ms": 0.0696
+      },
+      {
+        "mb": 8,
+        "read_gbps": 42.13,
+        "read_ms": 0.1991,
+        "copy_gbps": 62.6,
+        "copy_ms": 0.134
+      },
+      {
+        "mb": 16,
+        "read_gbps": 64.51,
+        "read_ms": 0.2601,
+        "copy_gbps": 56.02,
+        "copy_ms": 0.2995
+      },
+      {
+        "mb": 32,
+        "read_gbps": 73.01,
+        "read_ms": 0.4596,
+        "copy_gbps": 75.07,
+        "copy_ms": 0.447
+      },
+      {
+        "mb": 64,
+        "read_gbps": 72.58,
+        "read_ms": 0.9246,
+        "copy_gbps": 74.81,
+        "copy_ms": 0.897
+      },
+      {
+        "mb": 128,
+        "read_gbps": 63.26,
+        "read_ms": 2.1218,
+        "copy_gbps": 67.5,
+        "copy_ms": 1.9885
+      },
+      {
+        "mb": 256,
+        "read_gbps": 69.51,
+        "read_ms": 3.862,
+        "copy_gbps": 53.15,
+        "copy_ms": 5.0501
+      }
+    ]
+  },
+  "step3_llm_matvec": {
+    "step": "03_llm_matvec",
+    "device": "Apple M4",
+    "shapes": [
+      {
+        "label": "8B Attention Proj",
+        "rows": 4096,
+        "cols": 4096,
+        "fp16_mb": 33.55,
+        "q4_mb": 9.44,
+        "cpu_ms": 44.4992,
+        "naive_ms": 0.8249,
+        "naive_gbps": 40.68,
+        "fp16_ms": 0.4672,
+        "fp16_gbps": 71.83,
+        "q4_ms": 0.1402,
+        "q4_gbps": 67.29,
+        "q4_vs_fp16": 3.33,
+        "q4_vs_cpu": 317.3,
+        "err_fp16": 0.000966996,
+        "err_q4_exact": 1.90735e-06,
+        "q4_cosine": 0.997726
+      },
+      {
+        "label": "8B MLP FFN Proj",
+        "rows": 14336,
+        "cols": 4096,
+        "fp16_mb": 117.44,
+        "q4_mb": 33.03,
+        "cpu_ms": 188.5073,
+        "naive_ms": 2.2322,
+        "naive_gbps": 52.61,
+        "fp16_ms": 1.87,
+        "fp16_gbps": 62.8,
+        "q4_ms": 0.479,
+        "q4_gbps": 68.96,
+        "q4_vs_fp16": 3.9,
+        "q4_vs_cpu": 393.5,
+        "err_fp16": 0.00104332,
+        "err_q4_exact": 2.74181e-06,
+        "q4_cosine": 0.99772
+      }
+    ]
+  }
+}
