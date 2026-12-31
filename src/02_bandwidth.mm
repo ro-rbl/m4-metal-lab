@@ -1,34 +1,39 @@
-// 02_bandwidth.mm — Step 2: Live M4 Memory Bandwidth & Cache-Cliff Profiler.
+// 02_bandwidth.mm — Step 2: how fast can the GPU stream memory?
 //
-// Sweeps working-set sizes from 4 MB (fits in Apple M4's System Level Cache!)
-// up to 256 MB (pure unified DRAM bandwidth) so you can literally see the
-// cache-to-DRAM speed cliff and measure % of Apple M4's 120 GB/s theoretical ceiling.
+// Reads and copies buffers from 4 MB up to 256 MB and reports GB/s for each size.
+// Small buffers may be served partly by on-chip caches. The largest ones must come from
+// main memory. On a plain Apple M4 the speed is also shown as a share of the 120 GB/s
+// that Apple lists for that chip.
 
 #include "metal_utils.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 int main(int argc, char** argv) {
     @autoreleasepool {
         std::string shader_path = (argc > 1) ? argv[1] : "kernels/02_bandwidth.metal";
-        const double M4_THEORETICAL_GBPS = 120.0;
 
         MetalContext ctx = MetalContext::create();
-        id<MTLComputePipelineState> pso_copy = ctx.load_kernel(shader_path, "stream_copy_f4");
-        id<MTLComputePipelineState> pso_read = ctx.load_kernel(shader_path, "stream_read_f4_x4");
+        // Apple lists 120 GB/s for the plain M4. Other chips have other limits, including the
+        // M4 Pro and M4 Max, so for those only the measured speed is shown.
+        const bool is_plain_m4 = [[ctx.device name] isEqualToString:@"Apple M4"];
+        const double limit_gbps = is_plain_m4 ? 120.0 : 0.0;
+        id<MTLComputePipelineState> pso_copy = ctx.load_kernel(shader_path, "stream_copy_f4", 256);
+        id<MTLComputePipelineState> pso_read = ctx.load_kernel(shader_path, "stream_read_f4_x4", 256);
 
         // Total buffer size for read-only sweep (MB), and half-size per buffer for copy (read + write = total MB)
         const std::vector<uint32_t> sizes_mb = {4, 8, 16, 32, 64, 128, 256};
 
-        std::printf("=== Step 2: Apple M4 Unified-Memory Bandwidth & Cache Cliff ===\n");
-        std::printf("Device: %s  (Theoretical DRAM ceiling: %.0f GB/s)\n\n",
-                    [[ctx.device name] UTF8String], M4_THEORETICAL_GBPS);
-        std::printf("%-10s | %-18s | %-18s | %-12s\n",
-                    "Size (MB)", "Read-Only (GB/s)", "Copy R+W (GB/s)", "% of 120GB/s");
-        std::printf("-----------+--------------------+--------------------+-------------\n");
+        std::printf("=== Step 2: GPU memory speed by buffer size ===\n");
+        std::printf("Device: %s\n\n", [[ctx.device name] UTF8String]);
+        std::printf("%-10s | %-22s | %-22s%s\n", "Size", "Read only", "Copy (read + write)",
+                    is_plain_m4 ? " | Read, % of 120 GB/s" : "");
+        std::printf("-----------+------------------------+-----------------------%s\n",
+                    is_plain_m4 ? "-+--------------------" : "");
 
         std::string json_points = "[";
         bool all_ok = true;
@@ -43,7 +48,7 @@ int main(int argc, char** argv) {
             id<MTLBuffer> buf_src = ctx.alloc_shared(total_bytes);
             id<MTLBuffer> buf_partials = ctx.alloc_shared(size_t(num_partials) * sizeof(float));
 
-            // Fill with 1.0f so the expected sum is exact and easy to verify!
+            // Fill with 1.0f so the expected sum is a whole number that floats can hold exactly.
             float* src_ptr = reinterpret_cast<float*>(buf_src.contents);
             size_t num_floats = total_bytes / sizeof(float);
             for (size_t i = 0; i < num_floats; ++i) src_ptr[i] = 1.0f;
@@ -74,12 +79,12 @@ int main(int argc, char** argv) {
             double read_ms = r_times[r_times.size() / 2];
             double read_gbps = (double(total_bytes) / 1e9) / (read_ms / 1000.0);
 
-            // Verify partial sum matches exact element count!
+            // The sum of all the ones must equal the number of elements.
             const float* part_ptr = reinterpret_cast<const float*>(buf_partials.contents);
             double total_sum = 0.0;
             for (uint32_t p = 0; p < num_partials; ++p) total_sum += double(part_ptr[p]);
             double expected = double(num_floats);
-            if (std::fabs(total_sum - expected) > expected * 1e-5) {
+            if (total_sum != expected) {
                 std::fprintf(stderr, "ERROR: Read sum mismatch at %u MB: got %.1f expected %.1f\n",
                              mb, total_sum, expected);
                 all_ok = false;
@@ -119,9 +124,15 @@ int main(int argc, char** argv) {
             double copy_ms = c_times[c_times.size() / 2];
             double copy_gbps = (double(total_bytes) / 1e9) / (copy_ms / 1000.0);
 
-            double pct = (read_gbps / M4_THEORETICAL_GBPS) * 100.0;
-            std::printf("%6u MB  | %7.1f GB/s (%5.2fms) | %7.1f GB/s (%5.2fms) | %6.1f%%\n",
-                        mb, read_gbps, read_ms, copy_gbps, copy_ms, pct);
+            if (std::memcmp(buf_csrc.contents, buf_cdst.contents, half_bytes) != 0) {
+                std::fprintf(stderr, "ERROR: Copy mismatch at %u MB\n", mb);
+                all_ok = false;
+            }
+
+            std::printf("%6u MB  | %6.1f GB/s (%5.2f ms) | %6.1f GB/s (%5.2f ms)",
+                        mb, read_gbps, read_ms, copy_gbps, copy_ms);
+            if (is_plain_m4) std::printf(" | %6.1f%%", (read_gbps / limit_gbps) * 100.0);
+            std::printf("\n");
 
             if (idx > 0) json_points += ",";
             char buf[256];
@@ -132,9 +143,9 @@ int main(int argc, char** argv) {
         }
         json_points += "]";
 
-        std::printf("\nVerification: %s\n", all_ok ? "ALL SUMS EXACT" : "MISMATCH");
-        std::printf("JSON: {\"step\":\"02_bandwidth\",\"device\":\"%s\",\"theoretical_gbps\":%.1f,\"points\":%s}\n",
-                    [[ctx.device name] UTF8String], M4_THEORETICAL_GBPS, json_points.c_str());
+        std::printf("\nVerification: %s\n", all_ok ? "all sums and copies are exact" : "MISMATCH");
+        std::printf("JSON: {\"step\":\"02_bandwidth\",\"device\":\"%s\",\"theoretical_gbps\":%s,\"points\":%s}\n",
+                    [[ctx.device name] UTF8String], is_plain_m4 ? "120.0" : "null", json_points.c_str());
         return all_ok ? 0 : 1;
     }
 }

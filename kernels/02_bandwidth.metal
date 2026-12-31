@@ -1,11 +1,10 @@
-// 02_bandwidth.metal — Step 2: Measuring Real Apple M4 Unified-Memory Bandwidth
+// 02_bandwidth.metal — Step 2: measuring how fast the GPU can stream memory
 //
-// Local LLM token generation is almost 100% memory-bandwidth bound:
-// every token must stream the entire model's weights from unified RAM into the GPU.
-// Here we measure both:
-//   - `stream_copy_f4`: pure read+write streaming (`out[i] = in[i]`) using 128-bit float4 loads
-//   - `stream_read_reduce_f4`: read-only streaming (like reading LLM weights!), where each thread
-//     accumulates 8 float4 values (128 bytes) and writes one tiny partial sum so write traffic ~ 0.
+// Running a large language model reads most of its weights from memory for every token,
+// so memory speed often matters more than arithmetic speed. Here we measure both:
+//   - `stream_copy_f4`: read + write streaming (`out[i] = in[i]`) using 128-bit float4 loads
+//   - `stream_read_f4_x4`: read-only streaming (like reading weights), where each thread adds up
+//     4 float4 values (64 bytes) and each group of 32 threads writes one float back.
 
 #include <metal_stdlib>
 using namespace metal;
@@ -40,7 +39,7 @@ kernel void stream_read_f4_x4(
             acc += src[base + k];
         }
     }
-    // Reduce across the 32-thread SIMD group so only 1 float per 32 threads is written back!
+    // Add up across the 32-thread SIMD group so only 1 float per 32 threads is written back.
     float s = simd_sum(acc.x + acc.y + acc.z + acc.w);
     if ((tid & 31u) == 0u) {
         partials[tid >> 5] = s;

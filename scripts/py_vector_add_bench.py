@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pure-Python baseline for Step 1 (10,000,000 float vector add) so we can compare Python vs C++ CPU vs M4 Metal GPU."""
+"""Plain-Python version of Step 1 (adding 10,000,000 floats), to compare with the C++ and Metal versions."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ def main() -> int:
     # Keep result observable so nothing is optimized away
     checksum = out[0] + out[n // 2] + out[-1]
     gbps = (3.0 * n * 4.0 / 1e9) / (wall_ms / 1000.0)
-    print(f"Pure Python  : {wall_ms:.1f} ms  ({gbps:.2f} GB/s equiv)  [checksum={checksum:.2f}]")
+    print(f"Plain Python      : {wall_ms:.1f} ms  [checksum={checksum:.2f}]")
     print("JSON:", json.dumps({"step": "01_python", "n": n, "python_ms": round(wall_ms, 2), "python_gbps": round(gbps, 3)}))
     return 0
 

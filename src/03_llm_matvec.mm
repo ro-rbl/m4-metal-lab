@@ -1,11 +1,12 @@
-// 03_llm_matvec.mm — Step 3: Real 8B-LLM Matrix-Vector Multiply (CPU vs fp16 vs Packed Q4_0).
+// 03_llm_matvec.mm — Step 3: matrix-vector multiply with fp16 and with packed 4-bit weights.
 //
-// Proves physically on Apple M4 silicon why 4-bit quantized LLMs run ~3x faster than fp16:
-//   - Measures two authentic 8B-model layer shapes:
-//       1) 4096  x 4096 (Attention Q/K/V/O projection: 33.6 MB fp16 vs  9.4 MB Q4_0)
-//       2) 14336 x 4096 (MLP Gate/Up FFN projection : 117.4 MB fp16 vs 33.0 MB Q4_0)
-//   - Verifies EVERY kernel against exact CPU references (including exact Q4_0 dequant reference
-//     AND cosine similarity against original fp32 weights).
+// Shows how much time is saved by reading fewer bytes per weight:
+//   - Uses two matrix shapes found in typical 8B language models, filled with made-up weights:
+//       1) 4096  x 4096 (attention projection   :  33.6 MB fp16 vs  9.4 MB 4-bit)
+//       2) 14336 x 4096 (feed-forward projection: 117.4 MB fp16 vs 33.0 MB 4-bit)
+//   - Checks the fp16 kernels against the CPU result with the original fp32 weights, and the
+//     4-bit kernel against the same 4-bit calculation on the CPU. The 4-bit result is also
+//     compared with the fp32 result (cosine similarity) to show the rounding cost.
 
 #include "metal_utils.h"
 
@@ -33,7 +34,7 @@ static inline float det_weight(uint64_t idx) {
     x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
     x = x ^ (x >> 31);
     int32_t s = int32_t(uint32_t(x >> 32)) >> 16;  // [-32768, 32767]
-    return (float(s) / 32768.0f) * 0.05f;          // typical LLM weight magnitude ~[-0.05, 0.05]
+    return (float(s) / 32768.0f) * 0.05f;          // evenly spread over [-0.05, 0.05]
 }
 
 static void quantize_row_q4(const float* src, BlockQ4_0* dst, uint32_t cols) {
@@ -135,7 +136,7 @@ static bool run_shape(const MetalContext& ctx,
     float* x = reinterpret_cast<float*>(buf_x.contents);
     for (uint32_t c = 0; c < cols; ++c) x[c] = std::sin(float(c) * 0.13f);
 
-    // CPU references
+    // CPU references: one thread, plain loops, -O3. The time is a single run after a warm-up.
     std::vector<float> y_cpu_f32(rows, 0.0f);
     std::vector<float> y_cpu_q4(rows, 0.0f);
     cpu_matvec_f32(W_f32.data(), x, y_cpu_f32.data(), rows, cols);  // warm-up
@@ -213,12 +214,9 @@ static bool run_shape(const MetalContext& ctx,
     const float* y_fp16 = reinterpret_cast<const float*>(buf_y_fp16.contents);
     const float* y_q4 = reinterpret_cast<const float*>(buf_y_q4.contents);
 
-    float err_naive = 0.0f, err_fp16 = 0.0f, err_q4_exact = 0.0f;
-    for (uint32_t r = 0; r < rows; ++r) {
-        err_naive = std::max(err_naive, std::fabs(y_cpu_f32[r] - y_naive[r]));
-        err_fp16 = std::max(err_fp16, std::fabs(y_cpu_f32[r] - y_fp16[r]));
-        err_q4_exact = std::max(err_q4_exact, std::fabs(y_cpu_q4[r] - y_q4[r]));
-    }
+    float err_naive = max_abs_error(y_cpu_f32.data(), y_naive, rows);
+    float err_fp16 = max_abs_error(y_cpu_f32.data(), y_fp16, rows);
+    float err_q4_exact = max_abs_error(y_cpu_q4.data(), y_q4, rows);
     double q4_cos = cosine_similarity(y_cpu_f32.data(), y_q4, rows);
 
     double fp16_gbps = (double(fp16_bytes) / 1e9) / (fp16_ms / 1000.0);
@@ -226,17 +224,17 @@ static bool run_shape(const MetalContext& ctx,
     double q4_gbps = (double(q4_bytes) / 1e9) / (q4_ms / 1000.0);
 
     std::printf("\n--- %s (%u x %u) ---\n", label, rows, cols);
-    std::printf("Weight footprint  : %.1f MB (fp16)  ->  %.1f MB (Q4_0 packed, %.2fx smaller!)\n",
+    std::printf("Weight size       : %.1f MB (fp16)  ->  %.1f MB (4-bit, %.2fx smaller)\n",
                 double(fp16_bytes) / 1e6, double(q4_bytes) / 1e6,
                 double(fp16_bytes) / double(q4_bytes));
-    std::printf("C++ CPU fp32 (-O3): %7.3f ms\n", cpu_ms);
+    std::printf("CPU fp32, 1 thread: %7.3f ms\n", cpu_ms);
     std::printf("Metal fp16 naive  : %7.3f ms  (%5.1f GB/s)  [%5.1fx vs CPU, err=%.4g]\n",
                 naive_ms, naive_gbps, cpu_ms / naive_ms, err_naive);
     std::printf("Metal fp16 SIMD   : %7.3f ms  (%5.1f GB/s)  [%5.1fx vs CPU, err=%.4g]\n",
                 fp16_ms, fp16_gbps, cpu_ms / fp16_ms, err_fp16);
-    std::printf("Metal Q4_0 SIMD   : %7.3f ms  (%5.1f GB/s)  [%5.1fx vs CPU, %.2fx vs fp16 SIMD!]\n",
+    std::printf("Metal 4-bit SIMD  : %7.3f ms  (%5.1f GB/s)  [%5.1fx vs CPU, %.2fx vs fp16 SIMD]\n",
                 q4_ms, q4_gbps, cpu_ms / q4_ms, fp16_ms / q4_ms);
-    std::printf("Q4_0 Verification : exact_dequant_err=%.6g, cosine_sim_vs_fp32=%.6f\n",
+    std::printf("4-bit check       : max difference from CPU=%.6g, cosine similarity to fp32=%.6f\n",
                 err_q4_exact, q4_cos);
 
     char buf[512];
@@ -257,18 +255,20 @@ static bool run_shape(const MetalContext& ctx,
                   err_fp16, err_q4_exact, q4_cos);
     json_out = buf;
 
-    return (err_naive < 0.05f && err_fp16 < 0.05f && err_q4_exact < 1e-3f && q4_cos > 0.99);
+    bool ok = err_naive < 0.05f && err_fp16 < 0.05f && err_q4_exact < 1e-3f && q4_cos > 0.99;
+    if (!ok) std::fprintf(stderr, "ERROR: a GPU result for '%s' differs too much from the CPU.\n", label);
+    return ok;
 }
 
 int main(int argc, char** argv) {
     @autoreleasepool {
         std::string shader_path = (argc > 1) ? argv[1] : "kernels/03_llm_matvec.metal";
         MetalContext ctx = MetalContext::create();
-        id<MTLComputePipelineState> pso_naive = ctx.load_kernel(shader_path, "fp16_matvec_naive");
-        id<MTLComputePipelineState> pso_fp16 = ctx.load_kernel(shader_path, "fp16_matvec_simd");
-        id<MTLComputePipelineState> pso_q4 = ctx.load_kernel(shader_path, "q4_matvec_simd");
+        id<MTLComputePipelineState> pso_naive = ctx.load_kernel(shader_path, "fp16_matvec_naive", 64);
+        id<MTLComputePipelineState> pso_fp16 = ctx.load_kernel(shader_path, "fp16_matvec_simd", 128);
+        id<MTLComputePipelineState> pso_q4 = ctx.load_kernel(shader_path, "q4_matvec_simd", 128);
 
-        std::printf("=== Step 3: Real 8B-LLM Matrix-Vector Kernels on %s ===\n",
+        std::printf("=== Step 3: Matrix-vector multiply, fp16 vs 4-bit, on %s ===\n",
                     [[ctx.device name] UTF8String]);
 
         std::string j1, j2;

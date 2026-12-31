@@ -1,8 +1,7 @@
-// 01_vector_add.mm — Step 1: C++ CPU (-O3) vs Naive Metal GPU vs Vectorized float4 Metal GPU.
+// 01_vector_add.mm — Step 1: one CPU thread vs two ways of splitting the work on the GPU.
 //
-// Adds two 10,000,000-element float32 arrays (120 MB total memory traffic),
-// verifies exact bit-for-bit equality against the CPU reference, and demonstrates why
-// 128-bit vectorized loads (`float4`) matter on Apple M4 silicon.
+// Adds two 10,000,000-element float32 arrays (120 MB total memory traffic) and checks
+// that both GPU kernels give exactly the same values as the CPU.
 
 #include "metal_utils.h"
 
@@ -26,8 +25,8 @@ int main(int argc, char** argv) {
         const double total_gb = (3.0 * double(bytes)) / 1e9;  // Read A + Read B + Write Out
 
         MetalContext ctx = MetalContext::create();
-        id<MTLComputePipelineState> pso_f32 = ctx.load_kernel(shader_path, "vector_add_f32");
-        id<MTLComputePipelineState> pso_f4 = ctx.load_kernel(shader_path, "vector_add_f4");
+        id<MTLComputePipelineState> pso_f32 = ctx.load_kernel(shader_path, "vector_add_f32", 256);
+        id<MTLComputePipelineState> pso_f4 = ctx.load_kernel(shader_path, "vector_add_f4", 256);
 
         id<MTLBuffer> buf_a = ctx.alloc_shared(bytes);
         id<MTLBuffer> buf_b = ctx.alloc_shared(bytes);
@@ -44,7 +43,7 @@ int main(int argc, char** argv) {
             b[i] = float((i * 31u) % 1000u) * 0.01f;
         }
 
-        // --- 1. Compiled C++ CPU baseline (-O3, single core) ---
+        // --- 1. CPU baseline: one thread, vectorized by the compiler at -O3 ---
         std::vector<float> cpu_out(N, 0.0f);
         cpu_vector_add(a, b, cpu_out.data(), N);
 
@@ -70,9 +69,8 @@ int main(int argc, char** argv) {
                 [enc setBuffer:out_buf offset:0 atIndex:2];
                 [enc setBytes:&count length:sizeof(count) atIndex:3];
 
-                NSUInteger tg_size = std::min<NSUInteger>(256, pso.maxTotalThreadsPerThreadgroup);
                 [enc dispatchThreads:MTLSizeMake(count, 1, 1)
-                    threadsPerThreadgroup:MTLSizeMake(tg_size, 1, 1)];
+                    threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
                 [enc endEncoding];
 
                 double t0 = now_ms();
@@ -93,23 +91,20 @@ int main(int argc, char** argv) {
         double gpu_f32_ms = bench_gpu(pso_f32, buf_out_f32, N);
         double gpu_f4_ms = bench_gpu(pso_f4, buf_out_f4, N4);
 
-        float err_f32 = 0.0f, err_f4 = 0.0f;
-        for (uint32_t i = 0; i < N; ++i) {
-            err_f32 = std::max(err_f32, std::fabs(cpu_out[i] - out_f32[i]));
-            err_f4 = std::max(err_f4, std::fabs(cpu_out[i] - out_f4[i]));
-        }
+        float err_f32 = max_abs_error(cpu_out.data(), out_f32, N);
+        float err_f4 = max_abs_error(cpu_out.data(), out_f4, N);
 
         double cpu_gbps = total_gb / (cpu_ms / 1000.0);
         double f32_gbps = total_gb / (gpu_f32_ms / 1000.0);
         double f4_gbps = total_gb / (gpu_f4_ms / 1000.0);
 
-        std::printf("=== Step 1: Hello Silicon — 10,000,000 Float32 Vector Add ===\n");
+        std::printf("=== Step 1: Add two arrays of 10,000,000 floats ===\n");
         std::printf("Device            : %s\n", [[ctx.device name] UTF8String]);
         std::printf("Traffic           : %.1f MB (read A + read B + write Out)\n", total_gb * 1000.0);
-        std::printf("C++ CPU (-O3)     : %.3f ms  (%5.1f GB/s)\n", cpu_ms, cpu_gbps);
-        std::printf("Metal naive float : %.3f ms  (%5.1f GB/s)  [%.2fx vs CPU, err=%.6g]\n",
+        std::printf("CPU, 1 thread     : %.3f ms  (%5.1f GB/s)\n", cpu_ms, cpu_gbps);
+        std::printf("Metal, float      : %.3f ms  (%5.1f GB/s)  [%.2fx vs CPU, err=%.6g]\n",
                     gpu_f32_ms, f32_gbps, cpu_ms / gpu_f32_ms, err_f32);
-        std::printf("Metal float4 (4x) : %.3f ms  (%5.1f GB/s)  [%.2fx vs CPU, err=%.6g]\n",
+        std::printf("Metal, float4     : %.3f ms  (%5.1f GB/s)  [%.2fx vs CPU, err=%.6g]\n",
                     gpu_f4_ms, f4_gbps, cpu_ms / gpu_f4_ms, err_f4);
 
         std::printf("JSON: {\"step\":\"01_vector_add\",\"device\":\"%s\",\"n\":%u,"
@@ -123,6 +118,10 @@ int main(int argc, char** argv) {
                     gpu_f4_ms, f4_gbps,
                     err_f32, err_f4);
 
-        return (err_f32 == 0.0f && err_f4 == 0.0f) ? 0 : 1;
+        if (err_f32 != 0.0f || err_f4 != 0.0f) {
+            std::fprintf(stderr, "ERROR: the GPU result differs from the CPU result.\n");
+            return 1;
+        }
+        return 0;
     }
 }

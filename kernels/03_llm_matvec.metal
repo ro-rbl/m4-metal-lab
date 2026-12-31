@@ -1,17 +1,17 @@
-// 03_llm_matvec.metal — Step 3: The Core LLM Operation (Matrix-Vector Multiply)
+// 03_llm_matvec.metal — Step 3: matrix-vector multiply, the core operation of a language model
 //
-// Every single token an LLM generates runs dozens of matrix-vector multiplies `y = W * x`:
-//   - W has shape [rows, cols] (e.g., 4096 x 4096 or 14336 x 4096 for an 8B model)
+// Generating a token runs many matrix-vector multiplies `y = W * x`:
+//   - W has shape [rows, cols] (4096 x 4096 and 14336 x 4096 here, as in a typical 8B model)
 //   - x is a single activation vector of length [cols]
 //
-// Here we compare THREE progressive GPU kernels from worst to real-world LLM speed:
-//   1. `fp16_matvec_naive` : 1 thread loops over all 4096 columns of 1 row (slow, uncoalesced).
-//   2. `fp16_matvec_simd`  : 32 threads (1 SIMD group) team up on each row, reading wide `half4`
-//                            chunks in lockstep and summing in 1 hardware instruction (`simd_sum`).
-//   3. `q4_matvec_simd`    : Real llama.cpp-style `Q4_0` packed 4-bit weights!
-//                            Every 32 weights are packed into 18 bytes (1 fp16 scale + 16 bytes
-//                            holding two 4-bit integers each) instead of 64 bytes of fp16 —
-//                            moving 3.56x LESS data from unified RAM and unpacking inside registers!
+// Three kernels, each building on the one before:
+//   1. `fp16_matvec_naive` : 1 thread loops over all 4096 columns of 1 row.
+//   2. `fp16_matvec_simd`  : 32 threads (1 SIMD group) share each row, reading `half4` chunks
+//                            and adding their partial sums with `simd_sum`.
+//   3. `q4_matvec_simd`    : the same idea with packed 4-bit weights. Every 32 weights take
+//                            18 bytes (1 fp16 scale + 16 bytes holding two 4-bit integers each)
+//                            instead of 64 bytes of fp16, so 3.56x less data is read from memory.
+//                            Each thread unpacks the weights as it reads them.
 
 #include <metal_stdlib>
 using namespace metal;
@@ -21,7 +21,7 @@ struct MatVecParams {
     uint cols;
 };
 
-// 1. Naive fp16 matvec: 1 thread per output row (simple, but memory-inefficient).
+// 1. Naive fp16 matvec: 1 thread per output row.
 kernel void fp16_matvec_naive(
     device const half*        W      [[buffer(0)]],
     device const float*       x      [[buffer(1)]],
@@ -65,7 +65,11 @@ kernel void fp16_matvec_simd(
     }
 }
 
-// Authentic Q4_0 block layout (18 bytes per 32 weights = 4.5 bits/weight):
+// 4-bit block modeled on llama.cpp's Q4_0 (18 bytes per 32 weights = 4.5 bits/weight).
+// The size and the idea are the same, but the details are simplified: this code stores
+// neighboring weights in one byte and picks the scale as max(|w|) / 7. llama.cpp pairs
+// weight k with weight k + 16 and picks the scale differently, so blocks from a GGUF file
+// will not work here.
 //   - scale: fp16 scale factor
 //   - qs[16]: 16 bytes, each storing 2 signed 4-bit weights biased by +8:
 //             w_even = (int(qs[k] & 0x0F) - 8) * scale
@@ -75,8 +79,8 @@ struct BlockQ4_0 {
     uchar qs[16];
 };
 
-// 3. Packed 4-bit matvec with on-the-fly register dequantization!
-//    Each SIMD group (32 threads) computes 1 row; each lane processes whole 32-weight Q4_0 blocks.
+// 3. Packed 4-bit matvec that unpacks the weights as it reads them.
+//    Each SIMD group (32 threads) computes 1 row; each lane processes whole 32-weight blocks.
 kernel void q4_matvec_simd(
     device const BlockQ4_0*   W_q4   [[buffer(0)]],
     device const float*       x      [[buffer(1)]],

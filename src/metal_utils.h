@@ -1,17 +1,18 @@
-// metal_utils.h — Tiny, readable helper for Apple Silicon Metal compute benchmarks.
+// metal_utils.h — small helper shared by the three programs.
 //
-// Key Apple Silicon concept:
-//   On an M4 Mac, the CPU and GPU share the EXACT SAME physical 24 GB RAM
-//   ("Unified Memory"). When we allocate a Metal buffer with
-//   MTLResourceStorageModeShared, the CPU can write directly into `buf.contents`
-//   and the GPU can read it immediately — ZERO slow PCIe copying!
+// Key Apple silicon concept:
+//   The CPU and GPU share the same physical memory ("unified memory"). When we
+//   allocate a Metal buffer with MTLResourceStorageModeShared, the CPU can write
+//   directly into `buf.contents` and the GPU can read it without a copy.
 
 #pragma once
 
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -35,21 +36,24 @@ struct MetalContext {
         return ctx;
     }
 
+    // `threads_per_group` is the threadgroup size the caller is going to use.
     id<MTLComputePipelineState> load_kernel(const std::string& metal_source_path,
-                                            const std::string& fn_name) const {
+                                            const std::string& fn_name,
+                                            NSUInteger threads_per_group) const {
         NSError* err = nil;
         NSString* path = [NSString stringWithUTF8String:metal_source_path.c_str()];
         NSString* source = [NSString stringWithContentsOfFile:path
                                                      encoding:NSUTF8StringEncoding
                                                         error:&err];
         if (!source) {
-            std::fprintf(stderr, "ERROR: Could not read Metal shader '%s': %s\n",
+            std::fprintf(stderr, "ERROR: Could not read Metal shader '%s': %s\n"
+                                 "Run this from the project folder, or pass the path of the .metal file.\n",
                          metal_source_path.c_str(),
                          err ? [[err localizedDescription] UTF8String] : "unknown");
             std::exit(1);
         }
-        // Compile the .metal shader live using macOS's built-in Metal runtime compiler
-        // (no offline MetalToolchain Xcode component download required!).
+        // Compile the .metal file now, with the Metal compiler that is built into macOS.
+        // This is why the project does not need full Xcode or its Metal toolchain.
         MTLCompileOptions* opts = [[MTLCompileOptions alloc] init];
         id<MTLLibrary> lib = [device newLibraryWithSource:source options:opts error:&err];
         if (!lib) {
@@ -72,6 +76,15 @@ struct MetalContext {
                          err ? [[err localizedDescription] UTF8String] : "unknown");
             std::exit(1);
         }
+        // The kernels assume 32-thread SIMD groups and would give wrong answers with any other width.
+        if (pso.threadExecutionWidth != 32 || pso.maxTotalThreadsPerThreadgroup < threads_per_group) {
+            std::fprintf(stderr, "ERROR: '%s' needs 32-thread SIMD groups and %lu threads per threadgroup, "
+                                 "but this GPU (%s) offers %lu and %lu.\n",
+                         fn_name.c_str(), (unsigned long)threads_per_group, [[device name] UTF8String],
+                         (unsigned long)pso.threadExecutionWidth,
+                         (unsigned long)pso.maxTotalThreadsPerThreadgroup);
+            std::exit(1);
+        }
         return pso;
     }
 
@@ -85,6 +98,17 @@ struct MetalContext {
         return buf;
     }
 };
+
+// Largest absolute difference between two arrays. A NaN counts as an infinite error.
+inline float max_abs_error(const float* expected, const float* actual, size_t n) {
+    float worst = 0.0f;
+    for (size_t i = 0; i < n; ++i) {
+        float diff = std::fabs(expected[i] - actual[i]);
+        worst = std::isnan(diff) ? INFINITY : std::max(worst, diff);
+        if (std::isinf(worst)) break;
+    }
+    return worst;
+}
 
 inline double now_ms() {
     using clock = std::chrono::steady_clock;

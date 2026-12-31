@@ -1,16 +1,27 @@
 CXX      := clang++
-CXXFLAGS := -O3 -std=c++17 -fobjc-arc -Wall -Wextra
-LDFLAGS  := -framework Metal -framework Foundation
+CXXFLAGS := -O3 -std=c++17 -arch arm64 -fobjc-arc -Wall -Wextra
+# Apple asks command-line tools to link CoreGraphics so that macOS gives them a default GPU.
+LDFLAGS  := -framework Metal -framework Foundation -framework CoreGraphics
 
 BINS := build/01_vector_add build/02_bandwidth build/03_llm_matvec
 
-.PHONY: all build run charts test clean
+# "Darwin-1" on Apple silicon, also in a Rosetta terminal. Anything else cannot run this.
+PLATFORM := $(shell uname -s)-$(shell /usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null)
+
+.PHONY: all build run charts test clean check-platform
 
 all: build
 
 build: $(BINS)
 
-build/%: src/%.mm src/metal_utils.h
+check-platform:
+	@if [ "$(PLATFORM)" != "Darwin-1" ]; then \
+		echo "ERROR: m4-metal-lab needs a Mac with Apple silicon (M1 or later)." >&2; \
+		echo "It uses Apple's Metal, so it does not run on Intel Macs, Linux or Windows." >&2; \
+		exit 1; \
+	fi
+
+build/%: src/%.mm src/metal_utils.h | check-platform
 	@mkdir -p build
 	$(CXX) $(CXXFLAGS) $< -o $@ $(LDFLAGS)
 

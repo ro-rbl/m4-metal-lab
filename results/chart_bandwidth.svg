@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="760" height="380" viewBox="0 0 760 380">
 <rect width="100%" height="100%" fill="#0d1117" rx="10"/>
-<text x="70" y="30" fill="#f0f6fc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="16" font-weight="700">Apple M4 Unified-Memory Bandwidth &amp; Cache Cliff (4 MB → 256 MB)</text>
-<text x="70" y="47" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11">Raw Metal float4 shaders — 4 MB hits on-chip cache (&gt;120 GB/s), 16–256 MB shows true DRAM bandwidth</text>
+<text x="70" y="30" fill="#f0f6fc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="16" font-weight="700">Apple M4: GPU memory speed by buffer size</text>
+<text x="70" y="47" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11">Median of 11 runs per point, GPU time only. Results vary from session to session.</text>
 <line x1="70" y1="320.0" x2="730" y2="320.0" stroke="#21262d" stroke-width="1"/>
 <text x="60" y="324.0" text-anchor="end" fill="#8b949e" font-family="ui-monospace,Menlo,monospace" font-size="11">0</text>
 <line x1="70" y1="243.5" x2="730" y2="243.5" stroke="#21262d" stroke-width="1"/>
@@ -11,7 +11,7 @@
 <line x1="70" y1="90.4" x2="730" y2="90.4" stroke="#21262d" stroke-width="1"/>
 <text x="60" y="94.4" text-anchor="end" fill="#8b949e" font-family="ui-monospace,Menlo,monospace" font-size="11">120</text>
 <line x1="70" y1="90.4" x2="730" y2="90.4" stroke="#f85149" stroke-width="1.5" stroke-dasharray="6,4"/>
-<text x="726" y="84.4" text-anchor="end" fill="#f85149" font-family="ui-monospace,Menlo,monospace" font-size="11">M4 DRAM ceiling: 120 GB/s</text>
+<text x="726" y="84.4" text-anchor="end" fill="#f85149" font-family="ui-monospace,Menlo,monospace" font-size="11">Listed for this chip: 120 GB/s</text>
 <polyline fill="none" stroke="#58a6ff" stroke-width="2.6" points="70.0,204.8 180.0,200.2 290.0,212.8 400.0,176.4 510.0,176.9 620.0,190.9 730.0,218.3"/>
 <polyline fill="none" stroke="#3fb950" stroke-width="2.6" points="70.0,241.1 180.0,239.4 290.0,196.6 400.0,180.3 510.0,181.2 620.0,199.0 730.0,187.0"/>
 <circle cx="70.0" cy="204.8" r="4.5" fill="#58a6ff"/>
@@ -26,8 +26,8 @@
 <text x="180.0" y="340" text-anchor="middle" fill="#c9d1d9" font-family="ui-monospace,Menlo,monospace" font-size="11">8 MB</text>
 <circle cx="290.0" cy="212.8" r="4.5" fill="#58a6ff"/>
 <circle cx="290.0" cy="196.6" r="4.5" fill="#3fb950"/>
-<text x="290.0" y="203.8" text-anchor="middle" fill="#79c0ff" font-family="ui-monospace,Menlo,monospace" font-size="10">56</text>
-<text x="290.0" y="211.6" text-anchor="middle" fill="#56d364" font-family="ui-monospace,Menlo,monospace" font-size="10">65</text>
+<text x="290.0" y="227.8" text-anchor="middle" fill="#79c0ff" font-family="ui-monospace,Menlo,monospace" font-size="10">56</text>
+<text x="290.0" y="187.6" text-anchor="middle" fill="#56d364" font-family="ui-monospace,Menlo,monospace" font-size="10">65</text>
 <text x="290.0" y="340" text-anchor="middle" fill="#c9d1d9" font-family="ui-monospace,Menlo,monospace" font-size="11">16 MB</text>
 <circle cx="400.0" cy="176.4" r="4.5" fill="#58a6ff"/>
 <circle cx="400.0" cy="180.3" r="4.5" fill="#3fb950"/>
@@ -46,12 +46,12 @@
 <text x="620.0" y="340" text-anchor="middle" fill="#c9d1d9" font-family="ui-monospace,Menlo,monospace" font-size="11">128 MB</text>
 <circle cx="730.0" cy="218.3" r="4.5" fill="#58a6ff"/>
 <circle cx="730.0" cy="187.0" r="4.5" fill="#3fb950"/>
-<text x="730.0" y="209.3" text-anchor="middle" fill="#79c0ff" font-family="ui-monospace,Menlo,monospace" font-size="10">53</text>
-<text x="730.0" y="202.0" text-anchor="middle" fill="#56d364" font-family="ui-monospace,Menlo,monospace" font-size="10">70</text>
+<text x="730.0" y="233.3" text-anchor="middle" fill="#79c0ff" font-family="ui-monospace,Menlo,monospace" font-size="10">53</text>
+<text x="730.0" y="178.0" text-anchor="middle" fill="#56d364" font-family="ui-monospace,Menlo,monospace" font-size="10">70</text>
 <text x="730.0" y="340" text-anchor="middle" fill="#c9d1d9" font-family="ui-monospace,Menlo,monospace" font-size="11">256 MB</text>
 <text x="18" y="188.0" transform="rotate(-90 18 188.0)" text-anchor="middle" fill="#8b949e" font-family="ui-monospace,Menlo,monospace" font-size="11">Bandwidth (GB/s)</text>
 <rect x="70" y="356" width="12" height="4" fill="#3fb950"/>
-<text x="88" y="361" fill="#c9d1d9" font-family="ui-monospace,Menlo,monospace" font-size="11">Read-Only Stream (LLM weight read pattern)</text>
+<text x="88" y="361" fill="#c9d1d9" font-family="ui-monospace,Menlo,monospace" font-size="11">Read only</text>
 <rect x="395" y="356" width="12" height="4" fill="#58a6ff"/>
-<text x="413" y="361" fill="#c9d1d9" font-family="ui-monospace,Menlo,monospace" font-size="11">Copy Read+Write Stream</text>
+<text x="413" y="361" fill="#c9d1d9" font-family="ui-monospace,Menlo,monospace" font-size="11">Copy (read + write)</text>
 </svg>

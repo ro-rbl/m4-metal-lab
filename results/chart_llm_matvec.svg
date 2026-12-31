@@ -1,18 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="320" viewBox="0 0 760 320">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="270" viewBox="0 0 760 270">
 <rect width="100%" height="100%" fill="#0d1117" rx="10"/>
-<text x="24" y="30" fill="#f0f6fc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="16" font-weight="700">Apple M4 Metal: 8B-LLM MLP Layer (14336 × 4096) — Lower Is Faster</text>
-<text x="24" y="48" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11">Packing 117.4 MB fp16 weights → 33.0 MB Q4_0 (3.56× smaller) yields 3.90× real speedup (0.9977 cosine sim)</text>
-<text x="183" y="94" text-anchor="end" fill="#c9d1d9" font-family="ui-monospace,Menlo,monospace" font-size="12">C++ CPU (-O3)</text>
-<rect x="195" y="76" width="400.0" height="28" rx="4" fill="#8b949e"/>
-<text x="605.0" y="94" fill="#f0f6fc" font-family="ui-monospace,Menlo,monospace" font-size="12" font-weight="600">188.507 ms  ·  1.0x</text>
-<text x="183" y="148" text-anchor="end" fill="#c9d1d9" font-family="ui-monospace,Menlo,monospace" font-size="12">Metal fp16 naive</text>
-<rect x="195" y="130" width="6.0" height="28" rx="4" fill="#d29922"/>
-<text x="211.0" y="148" fill="#f0f6fc" font-family="ui-monospace,Menlo,monospace" font-size="12" font-weight="600">2.232 ms  ·  84.4x</text>
-<text x="183" y="202" text-anchor="end" fill="#c9d1d9" font-family="ui-monospace,Menlo,monospace" font-size="12">Metal fp16 SIMD</text>
-<rect x="195" y="184" width="6.0" height="28" rx="4" fill="#58a6ff"/>
-<text x="211.0" y="202" fill="#f0f6fc" font-family="ui-monospace,Menlo,monospace" font-size="12" font-weight="600">1.870 ms  ·  100.8x</text>
-<text x="183" y="256" text-anchor="end" fill="#c9d1d9" font-family="ui-monospace,Menlo,monospace" font-size="12">Metal Q4_0 SIMD (4-bit)</text>
-<rect x="195" y="238" width="6.0" height="28" rx="4" fill="#3fb950"/>
-<text x="211.0" y="256" fill="#f0f6fc" font-family="ui-monospace,Menlo,monospace" font-size="12" font-weight="600">0.479 ms  ·  393.5x (3.90x vs fp16)</text>
-<text x="24" y="302" fill="#8b949e" font-family="ui-monospace,Menlo,monospace" font-size="11">Also measured 8B Attention (4096×4096): CPU 44.50ms → fp16 SIMD 0.467ms → Q4_0 SIMD 0.140ms (3.33× vs fp16, 317.3× vs CPU)</text>
+<text x="24" y="30" fill="#f0f6fc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="16" font-weight="700">Apple M4: 14336 × 4096 matrix times a vector (lower is faster)</text>
+<text x="24" y="48" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11">Weights: 117.4 MB as fp16, 33.0 MB as 4-bit. 4-bit ran 3.90× as fast as fp16 with SIMD groups.</text>
+<text x="163" y="88" text-anchor="end" fill="#c9d1d9" font-family="ui-monospace,Menlo,monospace" font-size="12">fp16, naive</text>
+<rect x="175" y="70" width="475.0" height="28" rx="4" fill="#d29922"/>
+<text x="660.0" y="88" fill="#f0f6fc" font-family="ui-monospace,Menlo,monospace" font-size="12" font-weight="600">2.232 ms</text>
+<text x="163" y="142" text-anchor="end" fill="#c9d1d9" font-family="ui-monospace,Menlo,monospace" font-size="12">fp16, SIMD groups</text>
+<rect x="175" y="124" width="397.9" height="28" rx="4" fill="#58a6ff"/>
+<text x="582.9" y="142" fill="#f0f6fc" font-family="ui-monospace,Menlo,monospace" font-size="12" font-weight="600">1.870 ms</text>
+<text x="163" y="196" text-anchor="end" fill="#c9d1d9" font-family="ui-monospace,Menlo,monospace" font-size="12">4-bit, SIMD groups</text>
+<rect x="175" y="178" width="101.9" height="28" rx="4" fill="#3fb950"/>
+<text x="286.9" y="196" fill="#f0f6fc" font-family="ui-monospace,Menlo,monospace" font-size="12" font-weight="600">0.479 ms</text>
+<text x="24" y="252" fill="#8b949e" font-family="ui-monospace,Menlo,monospace" font-size="11">4096 × 4096 matrix: naive 0.825 ms, fp16 0.467 ms, 4-bit 0.140 ms (3.33×). Medians of 15 runs, GPU time only.</text>
 </svg>

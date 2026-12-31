@@ -1,9 +1,10 @@
-// 01_vector_add.metal — Step 1: "Hello Silicon" (Naive Scalar vs Vectorized float4)
+// 01_vector_add.metal — Step 1: add two arrays, one float or one float4 per thread
 //
-// Lesson #1 of GPU programming on Apple Silicon:
+// The same work, split up in two ways:
 //   1. `vector_add_f32` launches 1 thread per float (4 bytes).
 //   2. `vector_add_f4` launches 1 thread per `float4` (16 bytes = 128 bits),
-//      matching the GPU's wide memory transactions and cutting thread overhead 4x!
+//      so it needs a quarter of the threads.
+// Both must give the same answer. Which one is faster can change from run to run.
 
 #include <metal_stdlib>
 using namespace metal;
